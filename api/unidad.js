@@ -1,0 +1,136 @@
+// Lee EN VIVO los datos de cada dashboard de leads y los devuelve en un formato común.
+// No guarda copias: en cada pedido consulta el dashboard original con su usuario y clave
+// (variables de Vercel SRC_<UNIDAD>_USER / SRC_<UNIDAD>_PASS).
+//  - Terralagos: lee mes_en_curso.js (lo regenera cada hora la tarea de HubSpot).
+//  - Castex Tigre y Openn Pilar: llaman a su /api/vivo, que lee Tokko en vivo.
+// Solo devuelve números agregados: ningún dato personal de contactos.
+import vm from 'node:vm';
+
+const UNIDADES = {
+  terralagos: { nombre: 'Terralagos', base: 'https://terralagos-dashboard.vercel.app', tipo: 'archivo', archivo: 'mes_en_curso.js', env: 'TERRALAGOS', fuente: 'HubSpot' },
+  tigre: { nombre: 'Castex Tigre', base: 'https://proyecto-leads-castex-tigre.vercel.app', tipo: 'tokko', env: 'TIGRE', fuente: 'Tokko', original: '/dashboard.html' },
+  pilar: { nombre: 'Openn Pilar', base: 'https://proyecto-leads-openn-pilar.vercel.app', tipo: 'tokko', env: 'PILAR', fuente: 'Tokko', original: '/dashboard.html' },
+};
+
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const CANAL_NOMBRE = { 'Meta / Facebook': 'Meta Ads' };
+
+function mesAR() {
+  const d = new Date(Date.now() - 3 * 3600 * 1000);
+  return { iso: d.toISOString().slice(0, 7), nombre: MESES[d.getUTCMonth()] };
+}
+
+async function pedir(u, path, timeoutMs) {
+  const user = process.env[`SRC_${u.env}_USER`], pass = process.env[`SRC_${u.env}_PASS`];
+  if (!user || !pass) throw Object.assign(new Error('faltan las variables de acceso'), { code: 'auth' });
+  const r = await fetch(u.base + path, {
+    headers: { Authorization: 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64') },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (r.status === 401) throw Object.assign(new Error('usuario o clave incorrectos'), { code: 'auth' });
+  if (!r.ok) {
+    let det = ''; try { det = (await r.json()).error || ''; } catch (_) {}
+    throw new Error(`el dashboard respondió ${r.status}${det ? ': ' + det : ''}`);
+  }
+  return r;
+}
+
+const pares = (o) => Object.entries(o || {}).filter(([, v]) => typeof v === 'number').map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v);
+const esPares = (a) => Array.isArray(a) && a.length > 0 && a.every((x) => x && typeof x.n === 'string' && typeof x.v === 'number');
+const human = (k) => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+
+// ---------- Terralagos (HubSpot, archivo regenerado cada hora) ----------
+function extraerObjeto(src, nombre) {
+  const m = new RegExp(`(?:const|let|var)\\s+${nombre}\\s*=\\s*\\{`).exec(src);
+  if (!m) return null;
+  const start = m.index + m[0].length - 1;
+  let depth = 0, q = null;
+  for (let i = start; i < src.length; i++) {
+    const c = src[i];
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'" || c === '`') { q = c; continue; }
+    if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) {
+      const lit = src.slice(start, i + 1);
+      return JSON.parse(JSON.stringify(vm.runInNewContext('(' + lit + ')', Object.create(null), { timeout: 200 })));
+    }
+  }
+  return null;
+}
+
+async function terralagos(u) {
+  const txt = await (await pedir(u, '/' + u.archivo, 15000)).text();
+  const nombreVar = (/(?:const|let|var)\s+(DATA_[A-Z]+)\s*=/.exec(txt) || [])[1] || 'DATA_DIC';
+  const d = extraerObjeto(txt, nombreVar);
+  if (!d || typeof d.total !== 'number') throw new Error('no se reconoció el formato de mes_en_curso.js');
+  const kpis = [{ k: 'Leads', v: d.total }];
+  if (typeof d.reservas === 'number') kpis.push({ k: 'Reservas', v: d.reservas });
+  if (typeof d.ventas === 'number') kpis.push({ k: 'Ventas', v: d.ventas });
+  if (d.reuniones && typeof d.reuniones.realizadas === 'number') kpis.push({ k: 'Reuniones realizadas', v: d.reuniones.realizadas });
+  if (typeof d.sinMedio === 'number') kpis.push({ k: 'Sin medio', v: d.sinMedio });
+  const listas = [];
+  const usados = new Set(['canales', 'asesores']);
+  for (const [k, v] of Object.entries(d)) {
+    if (usados.has(k)) continue;
+    if (esPares(v)) listas.push({ k: k === 'meta' ? 'Campañas Meta' : human(k), items: v });
+    else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      for (const [k2, v2] of Object.entries(v)) if (esPares(v2)) listas.push({ k: human(k) + ' · ' + human(k2), items: v2 });
+    }
+  }
+  return {
+    mes: d.mes, actualizado: d.actualizado || [d.fecha, d.hora].filter(Boolean).join(' '),
+    total: d.total, reservas: d.reservas ?? null, ventas: d.ventas ?? null, reuniones: d.reuniones?.realizadas ?? null,
+    canales: esPares(d.canales) ? d.canales : [], asesores: esPares(d.asesores) ? d.asesores : [], kpis, listas,
+  };
+}
+
+// ---------- Castex Tigre / Openn Pilar (Tokko en vivo vía /api/vivo) ----------
+async function tokko(u) {
+  const mes = mesAR();
+  const j = await (await pedir(u, '/api/vivo?mes=' + mes.iso, 110000)).json();
+  const b = j.bloque || {};
+  const estados = {};
+  const canales = [];
+  for (const [c, o] of Object.entries(b.canales || {})) {
+    canales.push({ n: CANAL_NOMBRE[c] || c, v: o.total || 0 });
+    for (const [e, v] of Object.entries(o.estados || {})) estados[e] = (estados[e] || 0) + v;
+  }
+  const otros = Object.entries(b.otros || {}).map(([n, o]) => ({ n, v: o.total || 0 })).sort((a, b2) => b2.v - a.v);
+  const otrosTot = otros.reduce((a, x) => a + x.v, 0);
+  if (otrosTot) canales.push({ n: 'Otros medios', v: otrosTot });
+  const asesores = Object.entries(j.agentes || {}).map(([n, m]) => ({ n, v: (m[mes.iso] && m[mes.iso].total) || 0 })).filter((x) => x.v > 0).sort((a, b2) => b2.v - a.v);
+  const reservas = estados['Reservó'] || 0;
+  const kpis = [
+    { k: 'Leads', v: b.total || 0 },
+    { k: 'Reservó', v: reservas },
+    { k: 'Clientes', v: estados['Clientes'] || 0 },
+    { k: 'Interés alto', v: estados['Interés Alto'] || 0 },
+    { k: 'Cerrados', v: estados['Cerrado'] || 0 },
+  ];
+  const listas = [{ k: 'Estados de los leads', items: pares(estados) }];
+  if (b.campanas && Object.keys(b.campanas).length) listas.push({ k: 'Campañas Meta', items: pares(b.campanas) });
+  if (otros.length) listas.push({ k: 'Otros medios', items: otros });
+  const d = new Date(new Date(j.generado || Date.now()).getTime() - 3 * 3600 * 1000).toISOString();
+  return {
+    mes: mes.nombre, actualizado: `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`,
+    total: b.total || 0, reservas, ventas: null, reuniones: null, canales, asesores, kpis, listas,
+  };
+}
+
+export default async function handler(req, res) {
+  const id = String((req.query && req.query.u) || '').toLowerCase();
+  const u = UNIDADES[id];
+  res.setHeader('Cache-Control', 'no-store');
+  if (!u) return res.status(400).json({ error: 'unidad desconocida', unidades: Object.keys(UNIDADES) });
+  const base = { unidad: id, nombre: u.nombre, fuente: u.fuente, url: u.base + (u.original || '/') };
+  try {
+    const datos = u.tipo === 'tokko' ? await tokko(u) : await terralagos(u);
+    return res.status(200).json({ ...base, estado: 'ok', leidoEn: new Date().toISOString(), ...datos });
+  } catch (e) {
+    const estado = e.code === 'auth' ? 'sin_credenciales' : 'error';
+    const mensaje = e.name === 'TimeoutError' ? 'el dashboard tardó demasiado en responder' : e.message;
+    console.log(JSON.stringify({ unidad: id, estado, mensaje }));
+    return res.status(200).json({ ...base, estado, mensaje });
+  }
+}

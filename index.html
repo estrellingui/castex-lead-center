@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard_Castex — Lead Center</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f5f3;--surface:#fff;--surface2:#f0f0ee;--border:rgba(0,0,0,.08);--border2:rgba(0,0,0,.15);--text:#1a1a1a;--text2:#555b73;--text3:#9a9faf;--accent:#39c664;--green:#34d399;--red:#f87171;--amber:#fbbf24}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 32px;border-bottom:1px solid var(--border);background:var(--surface);gap:12px;flex-wrap:wrap}
+.topbar-left{display:flex;align-items:center;gap:12px}
+.logo-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);flex-shrink:0}
+.topbar-title{font-size:15px;font-weight:500}
+.topbar-sub{font-size:12px;color:var(--text3);font-family:'DM Mono',monospace}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.badge-date{font-size:11px;font-family:'DM Mono',monospace;color:var(--text3);background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:4px 10px}
+.btn{font:500 11px 'DM Mono',monospace;color:var(--text2);background:var(--surface);border:1px solid var(--border2);border-radius:6px;padding:4px 10px;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--text)}
+.tabs{display:flex;gap:4px;padding:0 32px;background:var(--surface);border-bottom:1px solid var(--border);overflow-x:auto}
+.tab{font:500 13px 'DM Sans',sans-serif;color:var(--text3);background:none;border:0;border-bottom:2px solid transparent;padding:12px 14px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:8px}
+.tab.on{color:var(--text);border-bottom-color:var(--accent)}
+.st{width:6px;height:6px;border-radius:50%;background:var(--border2)}
+.st.ok{background:var(--accent)}.st.warn{background:var(--amber)}.st.err{background:var(--red)}
+.main{padding:28px 32px;max-width:1440px;margin:0 auto}
+.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:24px}
+.metric{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;position:relative;overflow:hidden}
+.metric::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--m-color,var(--border2))}
+.metric-label{font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;letter-spacing:.05em;margin-bottom:6px;text-transform:uppercase}
+.metric-val{font-size:24px;font-weight:300;letter-spacing:-.02em}
+.metric-sub{font-size:11px;color:var(--text3);margin-top:3px}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px;min-width:0}
+.chart-title{font-size:11px;font-family:'DM Mono',monospace;color:var(--text3);letter-spacing:.06em;margin-bottom:14px;text-transform:uppercase}
+.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.charts-row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px}
+.section-hdr{display:flex;align-items:center;gap:10px;margin-bottom:14px;margin-top:24px}
+.section-hdr:first-child{margin-top:0}
+.section-hdr-line{flex:1;height:1px;background:var(--border)}
+.section-hdr-text{font-size:10px;font-family:'DM Mono',monospace;color:var(--text3);letter-spacing:.1em;white-space:nowrap;text-transform:uppercase}
+.motivo-list{display:flex;flex-direction:column;gap:7px}
+.motivo-row{display:flex;align-items:center;gap:10px}
+.motivo-name{font-size:12px;color:var(--text2);width:160px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.motivo-track{flex:1;height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.motivo-fill{height:100%;border-radius:3px}
+.motivo-n{font-size:11px;font-family:'DM Mono',monospace;color:var(--text3);min-width:38px;text-align:right}
+.motivo-pct{font-size:10px;font-family:'DM Mono',monospace;color:var(--text3);min-width:36px;text-align:right}
+.unit-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.unit-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;position:relative;overflow:hidden;cursor:pointer}
+.unit-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--a-color)}
+.unit-card:hover{border-color:var(--border2)}
+.unit-name{font-size:13px;font-weight:500;display:flex;justify-content:space-between;align-items:center}
+.unit-val{font-size:32px;font-weight:300;letter-spacing:-.02em;color:var(--a-color);margin:6px 0 2px}
+.unit-meta{font-size:10px;color:var(--text3);font-family:'DM Mono',monospace;line-height:1.6}
+.note{background:var(--surface);border:1px dashed var(--border2);border-radius:10px;padding:18px 20px;font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:16px}
+.note b{color:var(--text)}
+.note code{font-family:'DM Mono',monospace;font-size:11px;background:var(--surface2);padding:1px 5px;border-radius:4px}
+.link{font:11px 'DM Mono',monospace;color:var(--text2);text-decoration:none;border-bottom:1px solid var(--border2)}
+.empty{font-size:12px;color:var(--text3)}
+.loading{padding:60px 0;text-align:center;color:var(--text3);font:12px 'DM Mono',monospace}
+@media (max-width:1000px){.main{padding:20px 16px}.topbar,.tabs{padding-left:16px;padding-right:16px}.metrics{grid-template-columns:repeat(2,1fr)}.charts-row,.charts-row-3,.unit-cards{grid-template-columns:1fr}.motivo-name{width:120px}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo-dot"></div>
+    <div>
+      <div class="topbar-title">Dashboard_Castex — Lead Center</div>
+      <div class="topbar-sub" id="sub">castex · leads de todas las unidades · en vivo</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="badge-date" id="badge">cargando…</div>
+    <button class="btn" id="refresh">↻ actualizar</button>
+  </div>
+</div>
+<div class="tabs" id="tabs"></div>
+<div class="main" id="main"><div class="loading">Leyendo los dashboards en vivo…</div></div>
+
+<script>
+const UNITS = [
+  { id: 'terralagos', nombre: 'Terralagos', color: '#39c664' },
+  { id: 'tigre', nombre: 'Castex Tigre', color: '#818cf8' },
+  { id: 'pilar', nombre: 'Openn Pilar', color: '#2dd4bf' },
+];
+const CCOL = {'Meta Ads':'#818cf8','Google Ads':'#34d399','Mercado Libre':'#fb923c','Zonaprop':'#fbbf24','Argenprop':'#f472b6','Instagram':'#e879f9','Web Terralagos':'#2dd4bf','Web Castex':'#60a5fa','Mailing':'#94a3b8','Propietario':'#4ade80','Referido':'#a78bfa','Base Castex':'#38bdf8','Base Vendedor':'#818cf8','Showroom':'#fcd34d','Bot':'#6ee7b7','Bot WhatsApp':'#6ee7b7','Sin datos':'#cbd5e1'};
+const FALLBACK = ['#818cf8','#34d399','#fb923c','#fbbf24','#f472b6','#2dd4bf','#60a5fa','#a78bfa','#38bdf8','#e879f9','#94a3b8'];
+const colorOf = (n, i) => CCOL[n] || FALLBACK[i % FALLBACK.length];
+const fmt = n => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('es-AR');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const human = k => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+
+let STATE = {}, TAB = 'consolidado', charts = [];
+
+// El servidor (api/unidad.js) ya devuelve cada unidad en un formato común:
+// { estado, mes, actualizado, total, reservas, ventas, reuniones, canales[{n,v}], asesores[{n,v}], kpis[{k,v}], listas[{k,items}] }
+function normalize(r) { return Object.assign({ kpis: [], listas: [], canales: [], asesores: [] }, r); }
+
+// ---------- UI ----------
+function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
+function mkChart(id, type, labels, datasets, extra) {
+  const ctx = document.getElementById(id); if (!ctx) return;
+  charts.push(new Chart(ctx, { type, data: { labels, datasets }, options: Object.assign({
+    responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+    scales: type === 'doughnut' ? undefined : {
+      x: { grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { color: '#9a9faf', font: { size: 10, family: 'DM Mono' } } },
+      y: { grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { color: '#9a9faf', font: { size: 10, family: 'DM Mono' } } } } }, extra || {}) }));
+}
+const sec = t => `<div class="section-hdr"><div class="section-hdr-text">${esc(t)}</div><div class="section-hdr-line"></div></div>`;
+const metric = (l, v, s, c) => `<div class="metric" style="--m-color:${c || 'var(--border2)'}"><div class="metric-label">${esc(l)}</div><div class="metric-val">${v}</div>${s ? `<div class="metric-sub">${esc(s)}</div>` : ''}</div>`;
+function barList(items, colorFn) {
+  if (!items || !items.length) return '<div class="empty">Sin datos</div>';
+  const s = [...items].sort((a, b) => b.v - a.v), tot = s.reduce((a, x) => a + x.v, 0) || 1, max = s[0].v || 1;
+  return '<div class="motivo-list">' + s.map((x, i) => `<div class="motivo-row"><div class="motivo-name" title="${esc(x.n)}">${esc(x.n)}</div><div class="motivo-track"><div class="motivo-fill" style="width:${(x.v / max * 100).toFixed(1)}%;background:${colorFn ? colorFn(x.n, i) : colorOf(x.n, i)}"></div></div><div class="motivo-n">${fmt(x.v)}</div><div class="motivo-pct">${(x.v / tot * 100).toFixed(0)}%</div></div>`).join('') + '</div>';
+}
+function stClass(n) { return !n ? '' : n.estado === 'ok' ? 'ok' : n.estado === 'error' ? 'err' : 'warn'; }
+function renderTabs() {
+  const t = [{ id: 'consolidado', nombre: 'Consolidado' }, ...UNITS];
+  document.getElementById('tabs').innerHTML = t.map(x => `<button class="tab ${TAB === x.id ? 'on' : ''}" data-t="${x.id}">${x.id !== 'consolidado' ? `<span class="st ${stClass(STATE[x.id])}"></span>` : ''}${esc(x.nombre)}</button>`).join('');
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => { TAB = b.dataset.t; render(); });
+}
+function pendiente(u, n) {
+  if (!n) return `<div class="note">Cargando ${esc(u.nombre)}…</div>`;
+  if (n.estado === 'sin_credenciales') return `<div class="note"><b>${esc(u.nombre)}: falta conectar.</b> El dashboard original pide usuario y clave. En Vercel → proyecto <code>castex-lead-center</code> → Settings → Environment Variables, cargá <code>SRC_${u.id.toUpperCase()}_USER</code> y <code>SRC_${u.id.toUpperCase()}_PASS</code> con los datos de acceso de <a class="link" href="${esc(n.url)}" target="_blank">ese dashboard</a> y volvé a publicar.</div>`;
+  return `<div class="note"><b>${esc(u.nombre)}: no se pudo leer.</b> ${esc(n.mensaje || '')} <a class="link" href="${esc(n.url)}" target="_blank">Abrir el original ↗</a></div>`;
+}
+
+function renderConsolidado(el) {
+  const ok = UNITS.filter(u => STATE[u.id]?.estado === 'ok');
+  const sum = k => ok.reduce((a, u) => a + (STATE[u.id][k] || 0), 0);
+  const has = k => ok.some(u => STATE[u.id][k] != null);
+  const total = sum('total');
+  let h = sec('Resumen — mes en curso · ' + ok.length + ' de ' + UNITS.length + ' unidades conectadas');
+  const conRes = ok.filter(u => STATE[u.id].reservas != null), conVen = ok.filter(u => STATE[u.id].ventas != null), conReu = ok.filter(u => STATE[u.id].reuniones != null);
+  const quienes = arr => arr.length === ok.length ? 'todas las unidades conectadas' : arr.length ? 'solo ' + arr.map(u => u.nombre).join(', ') : 'sin datos';
+  h += '<div class="metrics">' +
+    metric('Leads totales', fmt(total), ok.map(u => u.nombre).join(' + ') || 'sin unidades conectadas', '#818cf8') +
+    metric('Reservas', conRes.length ? fmt(sum('reservas')) : '—', quienes(conRes), 'var(--amber)') +
+    metric('Ventas', conVen.length ? fmt(sum('ventas')) : '—', quienes(conVen), 'var(--accent)') +
+    metric('Reuniones', conReu.length ? fmt(sum('reuniones')) : '—', quienes(conReu), '#2dd4bf') +
+    metric('Reservas / leads', total && conRes.length ? (sum('reservas') / total * 100).toFixed(1) + '%' : '—', 'conversión del mes', 'var(--amber)') + '</div>';
+  h += '<div class="unit-cards">' + UNITS.map(u => {
+    const n = STATE[u.id];
+    const okU = n?.estado === 'ok';
+    return `<div class="unit-card" style="--a-color:${u.color}" data-t="${u.id}"><div class="unit-name">${esc(u.nombre)}<span class="st ${stClass(n)}"></span></div><div class="unit-val">${okU ? fmt(n.total) : '—'}</div><div class="unit-meta">${okU ? `leads · ${esc(n.mes || '')}<br>actualizado ${esc(n.actualizado || '—')}` : !n ? 'cargando…' : n.estado === 'sin_credenciales' ? 'falta conectar' : n.estado === 'cargando' ? 'leyendo…' : 'error de lectura'}</div></div>`;
+  }).join('') + '</div>';
+  ok.length < UNITS.length && UNITS.filter(u => STATE[u.id] && STATE[u.id].estado !== 'ok').forEach(u => h += pendiente(u, STATE[u.id]));
+
+  // canales y asesores combinados
+  const merge = key => { const m = {}; ok.forEach(u => (STATE[u.id][key] || []).forEach(x => { m[x.n] = m[x.n] || {}; m[x.n][u.id] = (m[x.n][u.id] || 0) + x.v; })); return m; };
+  const canales = merge('canales'), asesores = merge('asesores');
+  h += sec('Distribución — todas las unidades');
+  h += '<div class="charts-row"><div class="chart-card"><div class="chart-title">Leads por unidad</div><div style="position:relative;height:260px"><canvas id="c-units"></canvas></div></div>' +
+       '<div class="chart-card"><div class="chart-title">Leads por canal · apilado por unidad</div><div style="position:relative;height:260px"><canvas id="c-canales"></canvas></div></div></div>';
+  const aseItems = Object.entries(asesores).map(([n, o]) => ({ n, v: Object.values(o).reduce((a, b) => a + b, 0) }));
+  const canItems = Object.entries(canales).map(([n, o]) => ({ n, v: Object.values(o).reduce((a, b) => a + b, 0) }));
+  h += '<div class="charts-row"><div class="chart-card"><div class="chart-title">Canales — total</div>' + barList(canItems) + '</div>' +
+       '<div class="chart-card"><div class="chart-title">Asesores — total</div>' + barList(aseItems, (n, i) => FALLBACK[i % FALLBACK.length]) + '</div></div>';
+  el.innerHTML = h;
+  el.querySelectorAll('.unit-card').forEach(c => c.onclick = () => { TAB = c.dataset.t; render(); });
+
+  mkChart('c-units', 'doughnut', ok.map(u => u.nombre), [{ data: ok.map(u => STATE[u.id].total || 0), backgroundColor: ok.map(u => u.color), borderWidth: 0 }], { cutout: '65%', plugins: { legend: { display: true, position: 'right', labels: { font: { family: 'DM Sans', size: 11 }, boxWidth: 10 } } } });
+  const cn = canItems.sort((a, b) => b.v - a.v).map(x => x.n);
+  mkChart('c-canales', 'bar', cn, ok.map(u => ({ label: u.nombre, data: cn.map(n => canales[n][u.id] || 0), backgroundColor: u.color, borderRadius: 4 })), { indexAxis: 'y', plugins: { legend: { display: true, position: 'bottom', labels: { font: { family: 'DM Sans', size: 11 }, boxWidth: 10 } } }, scales: { x: { stacked: true, grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { color: '#9a9faf', font: { size: 10, family: 'DM Mono' } } }, y: { stacked: true, grid: { display: false }, ticks: { color: '#555b73', font: { size: 11, family: 'DM Sans' } } } } });
+}
+
+function renderUnidad(el, u) {
+  const n = STATE[u.id];
+  if (!n || n.estado !== 'ok') { el.innerHTML = pendiente(u, n); return; }
+  const cols = ['#818cf8', 'var(--accent)', 'var(--amber)', '#2dd4bf', 'var(--red)', '#34d399'];
+  let h = sec(`${u.nombre} — ${n.mes || 'mes en curso'} · actualizado ${n.actualizado || '—'}`);
+  h += '<div class="metrics">' + n.kpis.slice(0, 5).map((k, i) => metric(k.k, fmt(k.v), i === 0 ? 'fuente: ' + (n.fuente || '') : '', cols[i])).join('') + '</div>';
+  if (n.canales.length) h += '<div class="charts-row"><div class="chart-card"><div class="chart-title">Leads por canal</div><div style="position:relative;height:260px"><canvas id="c-u-can"></canvas></div></div><div class="chart-card"><div class="chart-title">Canales — detalle</div>' + barList(n.canales) + '</div></div>';
+  const rest = n.listas.concat(n.asesores.length ? [{ k: 'Asesores', items: n.asesores }] : []);
+  for (let i = 0; i < rest.length; i += 2) {
+    h += '<div class="charts-row">' + rest.slice(i, i + 2).map(l => `<div class="chart-card"><div class="chart-title">${esc(l.k)}</div>${barList(l.items, (x, j) => FALLBACK[j % FALLBACK.length])}</div>`).join('') + '</div>';
+  }
+  h += `<div style="margin-top:8px"><a class="link" href="${esc(n.url)}" target="_blank">Abrir el dashboard original de ${esc(u.nombre)} ↗</a></div>`;
+  el.innerHTML = h;
+  if (n.canales.length) mkChart('c-u-can', 'doughnut', n.canales.map(x => x.n), [{ data: n.canales.map(x => x.v), backgroundColor: n.canales.map((x, i) => colorOf(x.n, i)), borderWidth: 0 }], { cutout: '65%', plugins: { legend: { display: true, position: 'right', labels: { font: { family: 'DM Sans', size: 11 }, boxWidth: 10 } } } });
+}
+
+function render() {
+  destroyCharts(); renderTabs();
+  const el = document.getElementById('main');
+  if (TAB === 'consolidado') renderConsolidado(el); else renderUnidad(el, UNITS.find(u => u.id === TAB));
+}
+
+async function load() {
+  document.getElementById('badge').textContent = 'leyendo…';
+  await Promise.all(UNITS.map(async u => {
+    try { const r = await fetch('/api/unidad?u=' + u.id, { cache: 'no-store' }); STATE[u.id] = normalize(await r.json()); }
+    catch (e) { STATE[u.id] = { estado: 'error', mensaje: e.message, url: '' }; }
+    render();
+  }));
+  const now = new Date();
+  document.getElementById('badge').textContent = 'leído ' + now.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('sub').textContent = 'castex · leads de todas las unidades · en vivo desde los dashboards';
+}
+document.getElementById('refresh').onclick = load;
+render(); load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>
