@@ -59,7 +59,31 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 .link{font:11px 'DM Mono',monospace;color:var(--text2);text-decoration:none;border-bottom:1px solid var(--border2)}
 .empty{font-size:12px;color:var(--text3)}
 .loading{padding:60px 0;text-align:center;color:var(--text3);font:12px 'DM Mono',monospace}
-@media (max-width:1000px){.main{padding:20px 16px}.topbar,.tabs{padding-left:16px;padding-right:16px}.metrics{grid-template-columns:repeat(2,1fr)}.charts-row,.charts-row-3,.unit-cards{grid-template-columns:1fr}.motivo-name{width:120px}}
+.hero{margin-bottom:22px}
+.hero-date{font:12px 'DM Mono',monospace;color:var(--text3);margin-bottom:6px;text-transform:lowercase}
+.hero-title{font-size:26px;font-weight:500;letter-spacing:-.02em;line-height:1.25;max-width:820px}
+.ins-list{background:var(--surface);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden}
+.ins{display:flex;align-items:center;gap:14px;padding:13px 18px;border-top:1px solid var(--border)}
+.ins:first-child{border-top:0}
+.ins-ic{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex-shrink:0;background:var(--surface2);color:var(--text2)}
+.ins-ic.ok{background:rgba(57,198,100,.12);color:#1f8f45}.ins-ic.warn{background:rgba(251,191,36,.16);color:#a16207}.ins-ic.alta{background:rgba(248,113,113,.14);color:#b91c1c}
+.ins-body{flex:1;min-width:0}
+.ins-t{font-size:13px;font-weight:500}
+.ins-s{font-size:12px;color:var(--text3);margin-top:2px}
+.pill{font:500 11px 'DM Mono',monospace;padding:3px 10px;border-radius:20px;background:var(--surface2);color:var(--text2);white-space:nowrap}
+.pill.ok{background:#1f8f45;color:#fff}.pill.warn{background:rgba(251,191,36,.2);color:#a16207}.pill.alta{background:rgba(248,113,113,.18);color:#b91c1c}
+.tag{font:10px 'DM Mono',monospace;color:var(--text3);background:var(--surface2);border-radius:4px;padding:1px 6px;margin-left:6px}
+table.rank{width:100%;border-collapse:collapse;font-size:12px}
+.rank th{font:10px 'DM Mono',monospace;color:var(--text3);letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:0 8px 10px;border-bottom:1px solid var(--border)}
+.rank td{padding:9px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
+.rank .num{text-align:right;font-family:'DM Mono',monospace;white-space:nowrap}
+.rank .rk{font:11px 'DM Mono',monospace;color:var(--text3);width:24px}
+.rank .cn{font-weight:500;color:var(--text)}.rank .cs{font-size:11px;color:var(--text3);margin-top:2px}
+.rank .good{color:#1f8f45;font-weight:500}.rank .bad{color:#b91c1c}
+.rank tr.sep td{font:10px 'DM Mono',monospace;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;padding-top:16px}
+.mini{display:inline-block;width:60px;height:4px;background:var(--surface2);border-radius:2px;margin-right:8px;vertical-align:middle;overflow:hidden}.mini div{height:100%;background:#818cf8}
+.foot{font-size:11px;color:var(--text3);margin-top:12px}
+@media (max-width:1000px){.main{padding:20px 16px}.topbar,.tabs{padding-left:16px;padding-right:16px}.metrics{grid-template-columns:repeat(2,1fr)}.charts-row,.charts-row-3,.unit-cards{grid-template-columns:1fr}.motivo-name{width:120px}.hero-title{font-size:21px}.rank .cs{display:none}.mini{display:none}}
 </style>
 </head>
 <body>
@@ -83,7 +107,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 const UNITS = [
   { id: 'terralagos', nombre: 'Terralagos', color: '#39c664' },
   { id: 'tigre', nombre: 'Castex Tigre', color: '#818cf8' },
-  { id: 'pilar', nombre: 'Openn Pilar', color: '#2dd4bf' },
+  { id: 'pilar', nombre: 'Openn Pilar', color: '#2dd4bf', externa: true },  // no suma al consolidado
 ];
 const CCOL = {'Meta Ads':'#818cf8','Google Ads':'#34d399','Mercado Libre':'#fb923c','Zonaprop':'#fbbf24','Argenprop':'#f472b6','Instagram':'#e879f9','Web Terralagos':'#2dd4bf','Web Castex':'#60a5fa','Mailing':'#94a3b8','Propietario':'#4ade80','Referido':'#a78bfa','Base Castex':'#38bdf8','Base Vendedor':'#818cf8','Showroom':'#fcd34d','Bot':'#6ee7b7','Bot WhatsApp':'#6ee7b7','Sin datos':'#cbd5e1'};
 const FALLBACK = ['#818cf8','#34d399','#fb923c','#fbbf24','#f472b6','#2dd4bf','#60a5fa','#a78bfa','#38bdf8','#e879f9','#94a3b8'];
@@ -128,31 +152,39 @@ function pendiente(u, n) {
 }
 
 function renderConsolidado(el) {
-  const ok = UNITS.filter(u => STATE[u.id]?.estado === 'ok');
+  const propias = UNITS.filter(u => !u.externa);
+  const ok = propias.filter(u => STATE[u.id]?.estado === 'ok');
   const sum = k => ok.reduce((a, u) => a + (STATE[u.id][k] || 0), 0);
-  const has = k => ok.some(u => STATE[u.id][k] != null);
   const total = sum('total');
-  let h = sec('Resumen — mes en curso · ' + ok.length + ' de ' + UNITS.length + ' unidades conectadas');
+  const ins = insights(ok);
+  const hoy = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+  let h = `<div class="hero"><div class="hero-date">${esc(hoy)} · Terralagos + Castex Tigre</div><div class="hero-title">${esc(titular(ins, ok, total))}</div></div>`;
+  h += sec('Lo que hay que mirar hoy');
+  h += insightList(ins);
+
   const conRes = ok.filter(u => STATE[u.id].reservas != null), conVen = ok.filter(u => STATE[u.id].ventas != null), conReu = ok.filter(u => STATE[u.id].reuniones != null);
-  const quienes = arr => arr.length === ok.length ? 'todas las unidades conectadas' : arr.length ? 'solo ' + arr.map(u => u.nombre).join(', ') : 'sin datos';
+  const quienes = arr => arr.length === ok.length ? 'unidades propias' : arr.length ? 'solo ' + arr.map(u => u.nombre).join(', ') : 'sin datos';
+  h += sec('Resumen — mes en curso · ' + ok.length + ' de ' + propias.length + ' unidades propias conectadas');
   h += '<div class="metrics">' +
     metric('Leads totales', fmt(total), ok.map(u => u.nombre).join(' + ') || 'sin unidades conectadas', '#818cf8') +
     metric('Reservas', conRes.length ? fmt(sum('reservas')) : '—', quienes(conRes), 'var(--amber)') +
     metric('Ventas', conVen.length ? fmt(sum('ventas')) : '—', quienes(conVen), 'var(--accent)') +
     metric('Reuniones', conReu.length ? fmt(sum('reuniones')) : '—', quienes(conReu), '#2dd4bf') +
     metric('Reservas / leads', total && conRes.length ? (sum('reservas') / total * 100).toFixed(1) + '%' : '—', 'conversión del mes', 'var(--amber)') + '</div>';
-  h += '<div class="unit-cards">' + UNITS.map(u => {
-    const n = STATE[u.id];
-    const okU = n?.estado === 'ok';
-    return `<div class="unit-card" style="--a-color:${u.color}" data-t="${u.id}"><div class="unit-name">${esc(u.nombre)}<span class="st ${stClass(n)}"></span></div><div class="unit-val">${okU ? fmt(n.total) : '—'}</div><div class="unit-meta">${okU ? `leads · ${esc(n.mes || '')}<br>actualizado ${esc(n.actualizado || '—')}` : !n ? 'cargando…' : n.estado === 'sin_credenciales' ? 'falta conectar' : n.estado === 'cargando' ? 'leyendo…' : 'error de lectura'}</div></div>`;
+  h += '<div class="unit-cards" style="grid-template-columns:repeat(' + propias.length + ',minmax(0,1fr))">' + propias.map(u => {
+    const n = STATE[u.id], okU = n?.estado === 'ok';
+    const ritmo = okU ? proyeccion(n) : null;
+    return `<div class="unit-card" style="--a-color:${u.color}" data-t="${u.id}"><div class="unit-name">${esc(u.nombre)}${u.externa ? ' <span class="tag">externa · no suma</span>' : ''}<span class="st ${stClass(n)}"></span></div><div class="unit-val">${okU ? fmt(n.total) : '—'}</div><div class="unit-meta">${okU ? `leads · ${esc(n.mes || '')}${ritmo ? ` · ritmo ${fmt(ritmo.proy)} (${ritmo.delta >= 0 ? '+' : ''}${ritmo.delta}% vs ${esc(ritmo.prevMes)})` : ''}<br>actualizado ${esc(n.actualizado || '—')}` : !n ? 'leyendo…' : n.estado === 'sin_credenciales' ? 'falta conectar' : 'error de lectura'}</div></div>`;
   }).join('') + '</div>';
-  ok.length < UNITS.length && UNITS.filter(u => STATE[u.id] && STATE[u.id].estado !== 'ok').forEach(u => h += pendiente(u, STATE[u.id]));
+  propias.filter(u => STATE[u.id] && STATE[u.id].estado !== 'ok').forEach(u => h += pendiente(u, STATE[u.id]));
 
-  // canales y asesores combinados
+  h += sec('Campañas — ranking de las unidades propias');
+  h += rankingCampanas(ok);
+
   const merge = key => { const m = {}; ok.forEach(u => (STATE[u.id][key] || []).forEach(x => { m[x.n] = m[x.n] || {}; m[x.n][u.id] = (m[x.n][u.id] || 0) + x.v; })); return m; };
   const canales = merge('canales'), asesores = merge('asesores');
-  h += sec('Distribución — todas las unidades');
-  h += '<div class="charts-row"><div class="chart-card"><div class="chart-title">Leads por unidad</div><div style="position:relative;height:260px"><canvas id="c-units"></canvas></div></div>' +
+  h += sec('Distribución — unidades propias');
+  h += '<div class="charts-row"><div class="chart-card"><div class="chart-title">Leads por mes</div><div style="position:relative;height:260px"><canvas id="c-hist"></canvas></div></div>' +
        '<div class="chart-card"><div class="chart-title">Leads por canal · apilado por unidad</div><div style="position:relative;height:260px"><canvas id="c-canales"></canvas></div></div></div>';
   const aseItems = Object.entries(asesores).map(([n, o]) => ({ n, v: Object.values(o).reduce((a, b) => a + b, 0) }));
   const canItems = Object.entries(canales).map(([n, o]) => ({ n, v: Object.values(o).reduce((a, b) => a + b, 0) }));
@@ -160,25 +192,103 @@ function renderConsolidado(el) {
        '<div class="chart-card"><div class="chart-title">Asesores — total</div>' + barList(aseItems, (n, i) => FALLBACK[i % FALLBACK.length]) + '</div></div>';
   el.innerHTML = h;
   el.querySelectorAll('.unit-card').forEach(c => c.onclick = () => { TAB = c.dataset.t; render(); });
-
-  mkChart('c-units', 'doughnut', ok.map(u => u.nombre), [{ data: ok.map(u => STATE[u.id].total || 0), backgroundColor: ok.map(u => u.color), borderWidth: 0 }], { cutout: '65%', plugins: { legend: { display: true, position: 'right', labels: { font: { family: 'DM Sans', size: 11 }, boxWidth: 10 } } } });
+  histChart('c-hist', ok);
   const cn = canItems.sort((a, b) => b.v - a.v).map(x => x.n);
   mkChart('c-canales', 'bar', cn, ok.map(u => ({ label: u.nombre, data: cn.map(n => canales[n][u.id] || 0), backgroundColor: u.color, borderRadius: 4 })), { indexAxis: 'y', plugins: { legend: { display: true, position: 'bottom', labels: { font: { family: 'DM Sans', size: 11 }, boxWidth: 10 } } }, scales: { x: { stacked: true, grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { color: '#9a9faf', font: { size: 10, family: 'DM Mono' } } }, y: { stacked: true, grid: { display: false }, ticks: { color: '#555b73', font: { size: 11, family: 'DM Sans' } } } } });
+}
+
+// ---------- Inteligencia: reglas que leen los datos y dicen qué mirar ----------
+const MES_ORDEN = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const pesos = n => n == null ? '—' : '$' + Math.round(n).toLocaleString('es-AR');
+function proyeccion(n) {
+  const h = n.historial || [], cur = h.find(x => x.enCurso), prev = h.filter(x => !x.enCurso).slice(-1)[0];
+  if (!cur || !cur.dias || !prev || !prev.total) return null;
+  const i = MES_ORDEN.indexOf(cur.mes), y = new Date().getFullYear();
+  const diasMes = i >= 0 ? new Date(y, i + 1, 0).getDate() : 30;
+  if (cur.dias < 3) return null;
+  const proy = Math.round(cur.total / cur.dias * diasMes);
+  return { proy, prevMes: prev.mes, prev: prev.total, delta: Math.round((proy / prev.total - 1) * 100) };
+}
+function campanasDe(units) {
+  const out = [];
+  units.forEach(u => (STATE[u.id].campanas || []).forEach(c => out.push(Object.assign({ unidad: u.nombre, cpl: c.inv != null && c.leads > 0 ? c.inv / c.leads : null }, c))));
+  return out;
+}
+function insights(units) {
+  const L = [];
+  const camps = campanasDe(units);
+  const conCosto = camps.filter(c => c.cpl != null);
+  if (conCosto.length) {
+    const best = conCosto.slice().sort((a, b) => a.cpl - b.cpl)[0];
+    const prom = conCosto.reduce((a, c) => a + c.inv, 0) / conCosto.reduce((a, c) => a + c.leads, 0);
+    L.push({ ic: '★', tipo: 'ok', t: `Mejor campaña: ${best.n}`, s: `${best.unidad} · ${best.canal} · ${pesos(best.cpl)} por lead (${(prom / best.cpl).toFixed(1)}x mejor que el promedio) · ${best.leads} leads`, b: 'Escalar', bc: 'ok' });
+    conCosto.filter(c => c.cpl > prom * 2.5 && c.inv > 50000).sort((a, b) => b.cpl - a.cpl).slice(0, 3).forEach(c =>
+      L.push({ ic: '!', tipo: 'warn', t: `Cara: ${c.n}`, s: `${c.unidad} · ${pesos(c.cpl)} por lead, ${(c.cpl / prom).toFixed(1)} veces el promedio · inversión ${pesos(c.inv)}`, b: 'Revisar', bc: 'warn' }));
+  }
+  camps.filter(c => c.inv > 50000 && !c.leads).sort((a, b) => b.inv - a.inv).slice(0, 3).forEach(c =>
+    L.push({ ic: '!', tipo: 'alta', t: `Gasta sin traer leads: ${c.n}`, s: `${c.unidad} · ${c.canal} · ${pesos(c.inv)} invertidos y 0 leads en el período`, b: 'Alta', bc: 'alta' }));
+  units.forEach(u => {
+    const n = STATE[u.id], r = proyeccion(n);
+    if (r && Math.abs(r.delta) >= 15) L.push({ ic: r.delta < 0 ? '↓' : '↑', tipo: r.delta < 0 ? 'warn' : 'ok', t: `${u.nombre} va a ritmo de ${fmt(r.proy)} leads este mes`, s: `${r.delta >= 0 ? '+' : ''}${r.delta}% contra ${r.prevMes} (${fmt(r.prev)}) · proyección con los días transcurridos`, b: r.delta < 0 ? 'Media' : 'Bien', bc: r.delta < 0 ? 'warn' : 'ok' });
+    const sinCosto = (n.campanas || []).filter(c => c.inv == null && c.leads > 0).sort((a, b) => b.leads - a.leads);
+    const tot = sinCosto.reduce((a, c) => a + c.leads, 0);
+    if (sinCosto.length && tot >= 10) L.push({ ic: '◎', tipo: 'info', t: `${u.nombre}: la campaña que más leads trae es ${sinCosto[0].n}`, s: `${sinCosto[0].leads} leads, ${Math.round(sinCosto[0].leads / tot * 100)}% de las campañas Meta del mes · sin inversión cargada para calcular costo`, b: 'Info', bc: '' });
+    const can = (n.canales || []).slice().sort((a, b) => b.v - a.v), ct = can.reduce((a, x) => a + x.v, 0);
+    if (ct >= 20 && can[0] && can[0].v / ct >= 0.7) L.push({ ic: '%', tipo: 'info', t: `${u.nombre} depende de ${can[0].n}`, s: `${Math.round(can[0].v / ct * 100)}% de los leads del mes vienen de un solo canal`, b: 'Media', bc: 'warn' });
+  });
+  const pri = { alta: 0, warn: 1, ok: 2, info: 3 };
+  return L.sort((a, b) => pri[a.tipo] - pri[b.tipo]);
+}
+function titular(ins, ok, total) {
+  if (!ok.length) return 'Conectando con los dashboards…';
+  const al = ins.filter(x => x.tipo === 'alta' || x.tipo === 'warn').length;
+  const best = ins.find(x => x.t.startsWith('Mejor campaña'));
+  return `${fmt(total)} leads en el mes. ` + (al ? `${al} ${al === 1 ? 'cosa para revisar' : 'cosas para revisar'}` : 'Nada urgente') + (best ? ` y una campaña para escalar.` : '.');
+}
+function insightList(ins) {
+  if (!ins.length) return '<div class="note">Sin alertas por ahora.</div>';
+  return '<div class="ins-list">' + ins.map(x => `<div class="ins"><div class="ins-ic ${x.tipo}">${x.ic}</div><div class="ins-body"><div class="ins-t">${esc(x.t)}</div><div class="ins-s">${esc(x.s)}</div></div>${x.b ? `<span class="pill ${x.bc}">${esc(x.b)}</span>` : ''}</div>`).join('') + '</div>';
+}
+function rankingCampanas(units) {
+  const camps = campanasDe(units);
+  if (!camps.length) return '<div class="note">Todavía no hay campañas para comparar.</div>';
+  const conCosto = camps.filter(c => c.cpl != null).sort((a, b) => a.cpl - b.cpl);
+  const sinLeads = camps.filter(c => c.inv > 0 && !c.leads).sort((a, b) => b.inv - a.inv);
+  const sinCosto = camps.filter(c => c.inv == null).sort((a, b) => b.leads - a.leads);
+  const maxL = Math.max(...camps.map(c => c.leads || 0), 1);
+  const row = (c, i, rank) => `<tr><td class="rk">${rank ? i + 1 : ''}</td><td><div class="cn">${esc(c.n)}</div><div class="cs">${esc(c.unidad)} · ${esc(c.canal)} · ${esc(c.fuente || '')}</div></td><td class="num"><div class="mini"><div style="width:${(c.leads || 0) / maxL * 100}%"></div></div>${fmt(c.leads)}</td><td class="num">${pesos(c.inv)}</td><td class="num ${c.cpl == null ? '' : i < 3 && rank ? 'good' : ''}">${c.cpl == null ? (c.inv > 0 ? '<span class="bad">sin leads</span>' : '—') : pesos(c.cpl)}</td></tr>`;
+  let h = '<div class="chart-card"><table class="rank"><thead><tr><th></th><th>Campaña</th><th class="num">Leads</th><th class="num">Inversión</th><th class="num">Costo / lead</th></tr></thead><tbody>';
+  h += conCosto.map((c, i) => row(c, i, true)).join('') + sinLeads.map((c, i) => row(c, i, false)).join('');
+  if (sinCosto.length) h += `<tr class="sep"><td></td><td colspan="4">Sin inversión cargada · ordenadas por leads</td></tr>` + sinCosto.map((c, i) => row(c, i, false)).join('');
+  return h + `</tbody></table><div class="foot">${conCosto.length || sinLeads.length ? 'Costo en pesos, con inversión y resultados de Looker del período indicado. En campañas de WhatsApp el resultado incluye conversaciones. ' : ''}${sinCosto.length ? 'Las campañas sin inversión cargada muestran solo los leads del mes en curso.' : ''}</div></div>`;
+}
+function histChart(id, units) {
+  const meses = MES_ORDEN.filter(m => units.some(u => (STATE[u.id].historial || []).some(x => x.mes === m)));
+  if (!meses.length) return;
+  mkChart(id, 'bar', meses, units.map(u => ({ label: u.nombre, data: meses.map(m => (STATE[u.id].historial || []).find(x => x.mes === m)?.total ?? null), backgroundColor: u.color, borderRadius: 4 })), { plugins: { legend: { display: true, position: 'bottom', labels: { font: { family: 'DM Sans', size: 11 }, boxWidth: 10 } } } });
 }
 
 function renderUnidad(el, u) {
   const n = STATE[u.id];
   if (!n || n.estado !== 'ok') { el.innerHTML = pendiente(u, n); return; }
   const cols = ['#818cf8', 'var(--accent)', 'var(--amber)', '#2dd4bf', 'var(--red)', '#34d399'];
-  let h = sec(`${u.nombre} — ${n.mes || 'mes en curso'} · actualizado ${n.actualizado || '—'}`);
+  let h = '';
+  if (u.externa) h += `<div class="note"><b>Unidad externa.</b> Openn Pilar no suma al consolidado: Castex aporta experiencia e insights. Esta vista es para analizar y recomendar.</div>`;
+  h += sec(`${u.nombre} — ${n.mes || 'mes en curso'} · actualizado ${n.actualizado || '—'}`);
   h += '<div class="metrics">' + n.kpis.slice(0, 5).map((k, i) => metric(k.k, fmt(k.v), i === 0 ? 'fuente: ' + (n.fuente || '') : '', cols[i])).join('') + '</div>';
-  if (n.canales.length) h += '<div class="charts-row"><div class="chart-card"><div class="chart-title">Leads por canal</div><div style="position:relative;height:260px"><canvas id="c-u-can"></canvas></div></div><div class="chart-card"><div class="chart-title">Canales — detalle</div>' + barList(n.canales) + '</div></div>';
+  const ins = insights([u]);
+  if (ins.length) { h += sec('Lo que hay que mirar'); h += insightList(ins); }
+  if ((n.campanas || []).length) { h += sec('Campañas — ranking'); h += rankingCampanas([u]); }
+  h += sec('Detalle');
+  h += '<div class="charts-row"><div class="chart-card"><div class="chart-title">Leads por mes</div><div style="position:relative;height:240px"><canvas id="c-u-hist"></canvas></div></div>';
+  h += n.canales.length ? '<div class="chart-card"><div class="chart-title">Leads por canal</div><div style="position:relative;height:240px"><canvas id="c-u-can"></canvas></div></div></div>' : '<div></div></div>';
   const rest = n.listas.concat(n.asesores.length ? [{ k: 'Asesores', items: n.asesores }] : []);
   for (let i = 0; i < rest.length; i += 2) {
     h += '<div class="charts-row">' + rest.slice(i, i + 2).map(l => `<div class="chart-card"><div class="chart-title">${esc(l.k)}</div>${barList(l.items, (x, j) => FALLBACK[j % FALLBACK.length])}</div>`).join('') + '</div>';
   }
   h += `<div style="margin-top:8px"><a class="link" href="${esc(n.url)}" target="_blank">Abrir el dashboard original de ${esc(u.nombre)} ↗</a></div>`;
   el.innerHTML = h;
+  histChart('c-u-hist', [u]);
   if (n.canales.length) mkChart('c-u-can', 'doughnut', n.canales.map(x => x.n), [{ data: n.canales.map(x => x.v), backgroundColor: n.canales.map((x, i) => colorOf(x.n, i)), borderWidth: 0 }], { cutout: '65%', plugins: { legend: { display: true, position: 'right', labels: { font: { family: 'DM Sans', size: 11 }, boxWidth: 10 } } } });
 }
 
