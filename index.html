@@ -309,6 +309,7 @@ function renderUnidad(el, u) {
   const cols = ['#818cf8', 'var(--accent)', 'var(--amber)', '#2dd4bf', 'var(--red)', '#34d399'];
   let h = '';
   if (u.externa) h += `<div class="note"><b>Unidad externa.</b> Openn Pilar no suma al consolidado: Castex aporta experiencia e insights. Esta vista es para analizar y recomendar.</div>`;
+  if (n.respaldo) h += `<div class="note"><b>Tokko no respondió.</b> Se muestra el mes en curso guardado en el dashboard original (última actualización ${esc(n.actualizado || '')}).</div>`;
   h += sec(`${u.nombre} — ${n.mes || 'mes en curso'} · actualizado ${n.actualizado || '—'}`);
   h += '<div class="metrics">' + n.kpis.slice(0, 5).map((k, i) => metric(k.k, fmt(k.v), i === 0 ? 'fuente: ' + (n.fuente || '') : '', cols[i])).join('') + '</div>';
   const ins = insights([u]);

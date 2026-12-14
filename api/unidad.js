@@ -106,12 +106,24 @@ async function terralagos(u) {
 // ---------- Castex Tigre / Openn Pilar (Tokko en vivo vía /api/vivo) ----------
 async function tokko(u) {
   const mes = mesAR();
-  const [j, html] = await Promise.all([
-    pedir(u, '/api/vivo?mes=' + mes.iso, 110000).then((r) => r.json()),
+  const [vivo, html] = await Promise.all([
+    pedir(u, '/api/vivo?mes=' + mes.iso, 110000).then((r) => r.json()).catch((e) => ({ _error: e })),
     pedir(u, '/dashboard.html', 15000).then((r) => r.text()).catch(() => ''),
   ]);
   // Lo guardado en el dashboard (meses anteriores y campañas con inversión de Looker) se lee del HTML publicado.
   const DATA = html ? extraerObjeto(html, 'DATA') : null;
+  // Si Tokko no responde, se usa el mes en curso guardado en el dashboard (última actualización por commit).
+  let j = vivo, respaldo = false;
+  if (vivo._error) {
+    if (vivo._error.code === 'auth') throw vivo._error;
+    const ks = DATA ? Object.keys(DATA) : [];
+    const ult = ks.length ? DATA[ks[ks.length - 1]] : null;
+    if (!ult || ks[ks.length - 1] !== mes.nombre) throw vivo._error;
+    const ASES = extraerObjeto(html, 'ASES');
+    j = { generado: ASES?.generado || new Date().toISOString(), dia: null, bloque: ult, agentes: ASES?.agentes || {} };
+    respaldo = true;
+    console.log(JSON.stringify({ unidad: u.env, aviso: 'Tokko sin respuesta, se usa el dato guardado', detalle: vivo._error.message }));
+  }
   const historial = [];
   if (DATA) { const ks = Object.keys(DATA); ks.slice(0, -1).forEach((k) => { if (typeof DATA[k]?.total === 'number') historial.push({ mes: k, total: DATA[k].total }); }); }
   const campanas = [];
@@ -150,8 +162,8 @@ async function tokko(u) {
   const d = new Date(new Date(j.generado || Date.now()).getTime() - 3 * 3600 * 1000).toISOString();
   return {
     mes: mes.nombre, actualizado: `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`,
-    total: b.total || 0, calificados, reservas, ventas: null, reuniones: null, canales, asesores, kpis, listas, campanas,
-    fuentes: [{ n: 'Tokko', d: 'leads, estados y asesores en vivo' }].concat(campanas.some((c) => c.inv != null) ? [{ n: 'Looker', d: 'inversión por campaña · ' + [PER.meta && 'Meta ' + PER.meta, PER.google && 'Google ' + PER.google].filter(Boolean).join(' · ') }] : []),
+    respaldo, total: b.total || 0, calificados, reservas, ventas: null, reuniones: null, canales, asesores, kpis, listas, campanas,
+    fuentes: [{ n: 'Tokko', d: respaldo ? 'Tokko no respondió: dato guardado en el dashboard' : 'leads, estados y asesores en vivo' }].concat(campanas.some((c) => c.inv != null) ? [{ n: 'Looker', d: 'inversión por campaña · ' + [PER.meta && 'Meta ' + PER.meta, PER.google && 'Google ' + PER.google].filter(Boolean).join(' · ') }] : []),
     historial: historial.concat([{ mes: mes.nombre, total: b.total || 0, enCurso: true, dias: Number(j.dia) || null }]),
   };
 }
