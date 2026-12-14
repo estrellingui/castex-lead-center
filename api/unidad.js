@@ -176,6 +176,7 @@ export default async function handler(req, res) {
   const base = { unidad: id, nombre: u.nombre, fuente: u.fuente, url: u.base + (u.original || '/'), consolidado: u.consolidado !== false };
   try {
     const datos = u.tipo === 'tokko' ? await tokko(u) : await terralagos(u);
+    console.log(JSON.stringify({ unidad: id, estado: 'ok', total: datos.total, campanas: (datos.campanas || []).length, respaldo: !!datos.respaldo }));
     return res.status(200).json({ ...base, estado: 'ok', leidoEn: new Date().toISOString(), ...datos });
   } catch (e) {
     const estado = e.code === 'auth' ? 'sin_credenciales' : 'error';
