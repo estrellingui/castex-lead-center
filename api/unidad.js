@@ -99,6 +99,7 @@ async function terralagos(u) {
     mes: d.mes, actualizado: d.actualizado || [d.fecha, d.hora].filter(Boolean).join(' '),
     total: d.total, reservas: d.reservas ?? null, ventas: d.ventas ?? null, reuniones: d.reuniones?.realizadas ?? null,
     canales: esPares(d.canales) ? d.canales : [], asesores: esPares(d.asesores) ? d.asesores : [], kpis, listas, campanas, historial,
+    fuentes: [{ n: 'HubSpot', d: 'mes en curso, se actualiza cada hora de 8 a 20' }],
   };
 }
 
@@ -131,12 +132,14 @@ async function tokko(u) {
   if (otrosTot) canales.push({ n: 'Otros medios', v: otrosTot });
   const asesores = Object.entries(j.agentes || {}).map(([n, m]) => ({ n, v: (m[mes.iso] && m[mes.iso].total) || 0 })).filter((x) => x.v > 0).sort((a, b2) => b2.v - a.v);
   const reservas = estados['Reservó'] || 0;
+  // Calificados: leads que avanzaron (interés, acción, reserva o cliente)
+  const calificados = ['Interés Alto', 'Interés Medio', 'Tomar Acción', 'Reservó', 'Clientes'].reduce((a, k) => a + (estados[k] || 0), 0);
   const kpis = [
     { k: 'Leads', v: b.total || 0 },
+    { k: 'Calificados', v: calificados },
     { k: 'Reservó', v: reservas },
     { k: 'Clientes', v: estados['Clientes'] || 0 },
     { k: 'Interés alto', v: estados['Interés Alto'] || 0 },
-    { k: 'Cerrados', v: estados['Cerrado'] || 0 },
   ];
   const listas = [{ k: 'Estados de los leads', items: pares(estados) }];
   if (b.campanas && Object.keys(b.campanas).length) {
@@ -147,7 +150,8 @@ async function tokko(u) {
   const d = new Date(new Date(j.generado || Date.now()).getTime() - 3 * 3600 * 1000).toISOString();
   return {
     mes: mes.nombre, actualizado: `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}`,
-    total: b.total || 0, reservas, ventas: null, reuniones: null, canales, asesores, kpis, listas, campanas,
+    total: b.total || 0, calificados, reservas, ventas: null, reuniones: null, canales, asesores, kpis, listas, campanas,
+    fuentes: [{ n: 'Tokko', d: 'leads, estados y asesores en vivo' }].concat(campanas.some((c) => c.inv != null) ? [{ n: 'Looker', d: 'inversión por campaña · ' + [PER.meta && 'Meta ' + PER.meta, PER.google && 'Google ' + PER.google].filter(Boolean).join(' · ') }] : []),
     historial: historial.concat([{ mes: mes.nombre, total: b.total || 0, enCurso: true, dias: Number(j.dia) || null }]),
   };
 }

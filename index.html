@@ -83,7 +83,11 @@ table.rank{width:100%;border-collapse:collapse;font-size:12px}
 .rank tr.sep td{font:10px 'DM Mono',monospace;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;padding-top:16px}
 .mini{display:inline-block;width:60px;height:4px;background:var(--surface2);border-radius:2px;margin-right:8px;vertical-align:middle;overflow:hidden}.mini div{height:100%;background:#818cf8}
 .foot{font-size:11px;color:var(--text3);margin-top:12px}
-@media (max-width:1000px){.main{padding:20px 16px}.topbar,.tabs{padding-left:16px;padding-right:16px}.metrics{grid-template-columns:repeat(2,1fr)}.charts-row,.charts-row-3,.unit-cards{grid-template-columns:1fr}.motivo-name{width:120px}.hero-title{font-size:21px}.rank .cs{display:none}.mini{display:none}}
+.split{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:16px;align-items:start}
+.src{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-top:1px solid var(--border)}
+.src:nth-child(2){border-top:0}
+.src-t{font-size:13px;font-weight:500}.src-s{font-size:11px;color:var(--text3);margin-top:2px}
+@media (max-width:1000px){.main{padding:20px 16px}.topbar,.tabs{padding-left:16px;padding-right:16px}.metrics{grid-template-columns:repeat(2,1fr)}.charts-row,.charts-row-3,.unit-cards{grid-template-columns:1fr}.motivo-name{width:120px}.split{grid-template-columns:1fr}.hero-title{font-size:21px}.rank .cs{display:none}.mini{display:none}}
 </style>
 </head>
 <body>
@@ -162,15 +166,8 @@ function renderConsolidado(el) {
   h += sec('Lo que hay que mirar hoy');
   h += insightList(ins);
 
-  const conRes = ok.filter(u => STATE[u.id].reservas != null), conVen = ok.filter(u => STATE[u.id].ventas != null), conReu = ok.filter(u => STATE[u.id].reuniones != null);
-  const quienes = arr => arr.length === ok.length ? 'unidades propias' : arr.length ? 'solo ' + arr.map(u => u.nombre).join(', ') : 'sin datos';
-  h += sec('Resumen — mes en curso · ' + ok.length + ' de ' + propias.length + ' unidades propias conectadas');
-  h += '<div class="metrics">' +
-    metric('Leads totales', fmt(total), ok.map(u => u.nombre).join(' + ') || 'sin unidades conectadas', '#818cf8') +
-    metric('Reservas', conRes.length ? fmt(sum('reservas')) : '—', quienes(conRes), 'var(--amber)') +
-    metric('Ventas', conVen.length ? fmt(sum('ventas')) : '—', quienes(conVen), 'var(--accent)') +
-    metric('Reuniones', conReu.length ? fmt(sum('reuniones')) : '—', quienes(conReu), '#2dd4bf') +
-    metric('Reservas / leads', total && conRes.length ? (sum('reservas') / total * 100).toFixed(1) + '%' : '—', 'conversión del mes', 'var(--amber)') + '</div>';
+  h += sec('Embudo — mes en curso · ' + ok.length + ' de ' + propias.length + ' unidades propias conectadas');
+  h += embudo(ok);
   h += '<div class="unit-cards" style="grid-template-columns:repeat(' + propias.length + ',minmax(0,1fr))">' + propias.map(u => {
     const n = STATE[u.id], okU = n?.estado === 'ok';
     const ritmo = okU ? proyeccion(n) : null;
@@ -178,8 +175,8 @@ function renderConsolidado(el) {
   }).join('') + '</div>';
   propias.filter(u => STATE[u.id] && STATE[u.id].estado !== 'ok').forEach(u => h += pendiente(u, STATE[u.id]));
 
-  h += sec('Campañas — ranking de las unidades propias');
-  h += rankingCampanas(ok);
+  h += sec('Campañas — ranking y fuentes de datos');
+  h += `<div class="split"><div>${rankingCampanas(ok)}</div><div>${fuentesPanel(UNITS)}</div></div>`;
 
   const merge = key => { const m = {}; ok.forEach(u => (STATE[u.id][key] || []).forEach(x => { m[x.n] = m[x.n] || {}; m[x.n][u.id] = (m[x.n][u.id] || 0) + x.v; })); return m; };
   const canales = merge('canales'), asesores = merge('asesores');
@@ -212,6 +209,17 @@ function proyeccion(n) {
 function campanasDe(units) {
   const out = [];
   units.forEach(u => (STATE[u.id].campanas || []).forEach(c => out.push(Object.assign({ unidad: u.nombre, cpl: c.inv != null && c.leads > 0 ? c.inv / c.leads : null }, c))));
+  // Estado de cada campaña contra el costo por lead promedio de las que tienen inversión
+  const cc = out.filter(c => c.cpl != null);
+  const prom = cc.length ? cc.reduce((a, c) => a + c.inv, 0) / cc.reduce((a, c) => a + c.leads, 0) : null;
+  out.forEach(c => {
+    if (c.inv > 0 && !c.leads) c.estado = ['Sin leads', 'alta'];
+    else if (c.cpl == null) c.estado = null;
+    else if (c.cpl <= prom * 0.75) c.estado = ['Escalar', 'ok'];
+    else if (c.cpl >= prom * 2) c.estado = ['Recortar', 'alta'];
+    else if (c.cpl >= prom * 1.3) c.estado = ['Revisar', 'warn'];
+    else c.estado = ['Mantener', ''];
+  });
   return out;
 }
 function insights(units) {
@@ -256,11 +264,38 @@ function rankingCampanas(units) {
   const sinLeads = camps.filter(c => c.inv > 0 && !c.leads).sort((a, b) => b.inv - a.inv);
   const sinCosto = camps.filter(c => c.inv == null).sort((a, b) => b.leads - a.leads);
   const maxL = Math.max(...camps.map(c => c.leads || 0), 1);
-  const row = (c, i, rank) => `<tr><td class="rk">${rank ? i + 1 : ''}</td><td><div class="cn">${esc(c.n)}</div><div class="cs">${esc(c.unidad)} · ${esc(c.canal)} · ${esc(c.fuente || '')}</div></td><td class="num"><div class="mini"><div style="width:${(c.leads || 0) / maxL * 100}%"></div></div>${fmt(c.leads)}</td><td class="num">${pesos(c.inv)}</td><td class="num ${c.cpl == null ? '' : i < 3 && rank ? 'good' : ''}">${c.cpl == null ? (c.inv > 0 ? '<span class="bad">sin leads</span>' : '—') : pesos(c.cpl)}</td></tr>`;
-  let h = '<div class="chart-card"><table class="rank"><thead><tr><th></th><th>Campaña</th><th class="num">Leads</th><th class="num">Inversión</th><th class="num">Costo / lead</th></tr></thead><tbody>';
+  const row = (c, i, rank) => `<tr><td class="rk">${rank ? i + 1 : ''}</td><td><div class="cn">${esc(c.n)}</div><div class="cs">${esc(c.unidad)} · ${esc(c.canal)} · ${esc(c.fuente || '')}</div></td><td class="num"><div class="mini"><div style="width:${(c.leads || 0) / maxL * 100}%"></div></div>${fmt(c.leads)}</td><td class="num">${pesos(c.inv)}</td><td class="num ${c.estado && c.estado[1] === 'ok' ? 'good' : c.estado && c.estado[1] === 'alta' ? 'bad' : ''}">${c.cpl == null ? '—' : pesos(c.cpl)}</td><td class="num">${c.estado ? `<span class="pill ${c.estado[1]}">${c.estado[0]}</span>` : ''}</td></tr>`;
+  let h = '<div class="chart-card"><table class="rank"><thead><tr><th></th><th>Campaña</th><th class="num">Leads</th><th class="num">Inversión</th><th class="num">Costo / lead</th><th class="num">Acción</th></tr></thead><tbody>';
   h += conCosto.map((c, i) => row(c, i, true)).join('') + sinLeads.map((c, i) => row(c, i, false)).join('');
-  if (sinCosto.length) h += `<tr class="sep"><td></td><td colspan="4">Sin inversión cargada · ordenadas por leads</td></tr>` + sinCosto.map((c, i) => row(c, i, false)).join('');
+  if (sinCosto.length) h += `<tr class="sep"><td></td><td colspan="5">Sin inversión cargada · ordenadas por leads</td></tr>` + sinCosto.map((c, i) => row(c, i, false)).join('');
   return h + `</tbody></table><div class="foot">${conCosto.length || sinLeads.length ? 'Costo en pesos, con inversión y resultados de Looker del período indicado. En campañas de WhatsApp el resultado incluye conversaciones. ' : ''}${sinCosto.length ? 'Las campañas sin inversión cargada muestran solo los leads del mes en curso.' : ''}</div></div>`;
+}
+function embudo(units) {
+  const camps = campanasDe(units).filter(c => c.inv != null);
+  const inv = camps.reduce((a, c) => a + c.inv, 0), res = camps.reduce((a, c) => a + (c.leads || 0), 0);
+  const total = units.reduce((a, u) => a + (STATE[u.id].total || 0), 0);
+  const cal = units.filter(u => STATE[u.id].calificados != null), calN = cal.reduce((a, u) => a + STATE[u.id].calificados, 0), calT = cal.reduce((a, u) => a + STATE[u.id].total, 0);
+  const resv = units.reduce((a, u) => a + (STATE[u.id].reservas || 0), 0);
+  const ven = units.filter(u => STATE[u.id].ventas != null), venN = ven.reduce((a, u) => a + STATE[u.id].ventas, 0);
+  const conInv = [...new Set(camps.map(c => c.unidad))];
+  return '<div class="metrics">' +
+    metric('Inversión en campañas', inv ? pesos(inv) : '—', conInv.length ? conInv.join(', ') + ' · período Looker' : 'sin inversión cargada', '#818cf8') +
+    metric('Leads del mes', fmt(total), inv ? `costo medio ${pesos(inv / Math.max(res, 1))} por resultado` : 'todas las fuentes', '#60a5fa') +
+    metric('Calificados', cal.length ? fmt(calN) : '—', cal.length ? `${Math.round(calN / Math.max(calT, 1) * 100)}% de los leads · ${cal.map(u => u.nombre).join(', ')}` : 'sin estados de leads', '#2dd4bf') +
+    metric('Reservas', fmt(resv), total ? `${(resv / total * 100).toFixed(1)}% de los leads` : '', 'var(--amber)') +
+    metric('Ventas', ven.length ? fmt(venN) : '—', ven.length ? 'solo ' + ven.map(u => u.nombre).join(', ') : 'sin datos de ventas', 'var(--accent)') + '</div>';
+}
+function fuentesPanel(units) {
+  const rows = [];
+  units.forEach(u => {
+    const n = STATE[u.id];
+    const fs = n && n.fuentes && n.fuentes.length ? n.fuentes : [{ n: u.id === 'terralagos' ? 'HubSpot' : 'Tokko', d: '' }];
+    fs.forEach(f => {
+      const st = !n ? ['Leyendo', ''] : n.estado === 'ok' ? ['Conectada', 'ok'] : n.estado === 'sin_credenciales' ? ['Falta clave', 'warn'] : ['Error', 'alta'];
+      rows.push(`<div class="src"><div><div class="src-t">${esc(u.nombre)} · ${esc(f.n)}</div><div class="src-s">${esc(f.d || (n && n.mensaje) || '')}</div></div><span class="pill ${st[1]}">${st[0]}</span></div>`);
+    });
+  });
+  return '<div class="chart-card" style="padding:6px 0"><div class="chart-title" style="padding:12px 18px 0">Fuentes de datos</div>' + rows.join('') + '</div>';
 }
 function histChart(id, units) {
   const meses = MES_ORDEN.filter(m => units.some(u => (STATE[u.id].historial || []).some(x => x.mes === m)));
