@@ -112,6 +112,7 @@ const UNITS = [
   { id: 'terralagos', nombre: 'Terralagos', color: '#39c664' },
   { id: 'tigre', nombre: 'Castex Tigre', color: '#818cf8' },
   { id: 'pilar', nombre: 'Openn Pilar', color: '#2dd4bf', externa: true },  // no suma al consolidado
+  { id: 'bosques', nombre: 'Bosques', color: '#fb923c', externa: true },    // no suma al consolidado
 ];
 const CCOL = {'Meta Ads':'#818cf8','Google Ads':'#34d399','Mercado Libre':'#fb923c','Zonaprop':'#fbbf24','Argenprop':'#f472b6','Instagram':'#e879f9','Web Terralagos':'#2dd4bf','Web Castex':'#60a5fa','Mailing':'#94a3b8','Propietario':'#4ade80','Referido':'#a78bfa','Base Castex':'#38bdf8','Base Vendedor':'#818cf8','Showroom':'#fcd34d','Bot':'#6ee7b7','Bot WhatsApp':'#6ee7b7','Sin datos':'#cbd5e1'};
 const FALLBACK = ['#818cf8','#34d399','#fb923c','#fbbf24','#f472b6','#2dd4bf','#60a5fa','#a78bfa','#38bdf8','#e879f9','#94a3b8'];
@@ -308,7 +309,7 @@ function renderUnidad(el, u) {
   if (!n || n.estado !== 'ok') { el.innerHTML = pendiente(u, n); return; }
   const cols = ['#818cf8', 'var(--accent)', 'var(--amber)', '#2dd4bf', 'var(--red)', '#34d399'];
   let h = '';
-  if (u.externa) h += `<div class="note"><b>Unidad externa.</b> Openn Pilar no suma al consolidado: Castex aporta experiencia e insights. Esta vista es para analizar y recomendar.</div>`;
+  if (u.externa) h += `<div class="note"><b>Unidad externa.</b> ${esc(u.nombre)} no suma al consolidado: Castex aporta experiencia e insights. Esta vista es para analizar y recomendar.</div>`;
   if (n.respaldo) h += `<div class="note"><b>Tokko no respondió.</b> Se muestra el mes en curso guardado en el dashboard original (última actualización ${esc(n.actualizado || '')}).</div>`;
   h += sec(`${u.nombre} — ${n.mes || 'mes en curso'} · actualizado ${n.actualizado || '—'}`);
   h += '<div class="metrics">' + n.kpis.slice(0, 5).map((k, i) => metric(k.k, fmt(k.v), i === 0 ? 'fuente: ' + (n.fuente || '') : '', cols[i])).join('') + '</div>';

@@ -6,6 +6,7 @@
    - `LC_USER` y `LC_PASS`: usuario y clave para entrar al Lead Center.
    - `SRC_TERRALAGOS_USER` / `SRC_TERRALAGOS_PASS`: acceso al dashboard de Terralagos.
    - `SRC_TIGRE_USER` / `SRC_TIGRE_PASS`: el mismo usuario y clave del dashboard de Castex Tigre (sus variables DASH_USER y DASH_PASS).
+   - `SRC_BOSQUES_USER` / `SRC_BOSQUES_PASS`: el mismo usuario y clave del dashboard de Bosques (sus DASH_USER y DASH_PASS).
    - `SRC_PILAR_USER` / `SRC_PILAR_PASS`: el mismo usuario y clave del dashboard de Openn Pilar (sus DASH_USER y DASH_PASS).
 4. Volvé a publicar (Deployments → Redeploy) para que tome las variables.
 

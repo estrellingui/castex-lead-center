@@ -10,6 +10,8 @@ const UNIDADES = {
   terralagos: { nombre: 'Terralagos', base: 'https://terralagos-dashboard.vercel.app', tipo: 'archivo', archivo: 'mes_en_curso.js', historico: ['datos_noviembre.js'], env: 'TERRALAGOS', fuente: 'HubSpot' },
   tigre: { nombre: 'Castex Tigre', base: 'https://proyecto-leads-castex-tigre.vercel.app', tipo: 'tokko', env: 'TIGRE', fuente: 'Tokko', original: '/dashboard.html' },
   // Openn Pilar no es una unidad propia (Castex aporta experiencia e insights): tiene pestaña pero no suma al consolidado.
+  // Bosques (Pinamar) tampoco suma al consolidado: dashboard estático, datos.js se regenera con el Excel de Tokko.
+  bosques: { nombre: 'Bosques', base: 'https://proyecto-leads-bosques.vercel.app', tipo: 'datos', archivo: 'datos.js', env: 'BOSQUES', fuente: 'Tokko (Excel)', consolidado: false },
   pilar: { nombre: 'Openn Pilar', base: 'https://proyecto-leads-openn-pilar.vercel.app', tipo: 'tokko', env: 'PILAR', fuente: 'Tokko', original: '/dashboard.html', consolidado: false },
 };
 
@@ -44,7 +46,7 @@ const human = (k) => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
 // ---------- Terralagos (HubSpot, archivo regenerado cada hora) ----------
 // Extrae el literal { } o [ ] asignado a una constante y lo evalúa aislado (solo datos, sin acceso a nada).
 function extraerObjeto(src, nombre) {
-  const m = new RegExp(`(?:const|let|var)\\s+${nombre}\\s*=\\s*([\\[{])`).exec(src);
+  const m = new RegExp(`(?:(?:const|let|var)\\s+|window\\.)${nombre}\\s*=\\s*([\\[{])`).exec(src);
   if (!m) return null;
   const start = m.index + m[0].length - 1;
   let depth = 0, q = null;
@@ -168,6 +170,41 @@ async function tokko(u) {
   };
 }
 
+// ---------- Bosques (datos.js con filas agregadas por año, mes, canal, sucursal, estado, motivo y campaña) ----------
+async function bosques(u) {
+  const txt = await (await pedir(u, '/' + u.archivo, 15000)).text();
+  const d = extraerObjeto(txt, 'DATOS');
+  if (!d || !Array.isArray(d.filas)) throw new Error('no se reconoció el formato de datos.js');
+  const anio = Math.max(...(d.anios || [new Date().getFullYear()]));
+  const mi = (d.mesCorte || 12) - 1;
+  const filas = d.filas.filter((f) => f.a === anio);
+  const delMes = filas.filter((f) => f.m === mi);
+  const suma = (arr, k) => { const o = {}; for (const f of arr) if (f[k]) o[f[k]] = (o[f[k]] || 0) + (f.n || 0); return pares(o); };
+  const total = delMes.reduce((a, f) => a + (f.n || 0), 0);
+  const estados = suma(delMes, 'e');
+  const est = (n) => estados.find((x) => x.n === n)?.v || 0;
+  const calificados = ['Interés Alto', 'Interés Medio', 'Tomar Acción', 'Reservó', 'Clientes / propietarios', 'Clientes'].reduce((a, k) => a + est(k), 0);
+  const historial = [];
+  for (let m = 0; m <= mi; m++) {
+    const t = filas.filter((f) => f.m === m).reduce((a, f) => a + (f.n || 0), 0);
+    historial.push(m === mi && d.enCurso ? { mes: MESES[m], total: t, enCurso: true, dias: Number(String(d.corte || '').slice(0, 2)) || null } : { mes: MESES[m], total: t });
+  }
+  const campMes = suma(delMes, 'ca');
+  const campAnio = suma(filas, 'ca');
+  const listas = [{ k: 'Estados de los leads', items: estados }, { k: 'Sucursales', items: suma(delMes, 's') }];
+  const motivos = suma(delMes.filter((f) => f.e === 'Cerrado'), 'mo');
+  if (motivos.length) listas.push({ k: 'Motivos de cierre', items: motivos });
+  if (campAnio.length) listas.push({ k: 'Campañas Meta · año ' + anio, items: campAnio });
+  return {
+    mes: MESES[mi], actualizado: d.corte || '', total, calificados, reservas: est('Reservó'), ventas: null, reuniones: null,
+    canales: suma(delMes, 'c'), asesores: [],
+    kpis: [{ k: 'Leads', v: total }, { k: 'Calificados', v: calificados }, { k: 'Clientes / propietarios', v: est('Clientes / propietarios') }, { k: 'Para volver a derivar', v: est('Para volver a derivar') }, { k: 'Leads en el año', v: filas.reduce((a, f) => a + (f.n || 0), 0) }],
+    listas, historial,
+    campanas: (campMes.length ? campMes : []).map((x) => ({ n: x.n, canal: 'Meta', leads: x.v, inv: null, fuente: 'Tokko · ' + MESES[mi] })),
+    fuentes: [{ n: 'Tokko (Excel)', d: 'exportado y procesado a mano · corte ' + (d.corte || '') }],
+  };
+}
+
 export default async function handler(req, res) {
   const id = String((req.query && req.query.u) || '').toLowerCase();
   const u = UNIDADES[id];
@@ -175,7 +212,7 @@ export default async function handler(req, res) {
   if (!u) return res.status(400).json({ error: 'unidad desconocida', unidades: Object.keys(UNIDADES) });
   const base = { unidad: id, nombre: u.nombre, fuente: u.fuente, url: u.base + (u.original || '/'), consolidado: u.consolidado !== false };
   try {
-    const datos = u.tipo === 'tokko' ? await tokko(u) : await terralagos(u);
+    const datos = u.tipo === 'tokko' ? await tokko(u) : u.tipo === 'datos' ? await bosques(u) : await terralagos(u);
     console.log(JSON.stringify({ unidad: id, estado: 'ok', total: datos.total, campanas: (datos.campanas || []).length, respaldo: !!datos.respaldo }));
     return res.status(200).json({ ...base, estado: 'ok', leidoEn: new Date().toISOString(), ...datos });
   } catch (e) {
